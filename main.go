@@ -1,7 +1,7 @@
 package main
 
 import (
-	"encoding/json"
+	//"encoding/json"
 	"log"
 	"net/http"
 	"sync"
@@ -11,8 +11,8 @@ import (
 )
 
 type Client struct {
-	conn     *websocket.Conn
-	username string
+	connection *websocket.Conn
+	username   string
 }
 
 type IncomingMessage struct {
@@ -65,7 +65,7 @@ func (h *Hub) broadcast(message OutgoingMessage) {
 	defer h.mu.Unlock()
 
 	for client := range h.clients {
-		if err := client.conn.WriteJSON(message); err != nil {
+		if err := client.connection.WriteJSON(message); err != nil {
 			log.Printf("erro enviando para %s: %v", client.username, err)
 		}
 	}
@@ -100,7 +100,7 @@ func handleWebSocket(hub *Hub, w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 
-	client := &Client{conn: conn}
+	client := &Client{connection: conn}
 	hub.add(client)
 	defer hub.remove(client)
 
@@ -131,6 +131,7 @@ func handleWebSocket(hub *Hub, w http.ResponseWriter, r *http.Request) {
 		Type: "system",
 		Text: client.username + " entrou no chat",
 	})
+	log.Printf("OutgoingMessage: " + client.username + " entrou no chat")
 
 	for {
 		var incoming IncomingMessage
@@ -152,6 +153,10 @@ func handleWebSocket(hub *Hub, w http.ResponseWriter, r *http.Request) {
 				Text:   incoming.Text,
 				Time:   time.Now().Format("15:04"),
 			})
+			log.Printf("OutgoingMessage: Type: message" +
+				" | Author: " + client.username +
+				" | Text: " + incoming.Text +
+				" | Time: " + time.Now().Format("15:04"))
 
 		default:
 			log.Printf("tipo desconhecido de %s: %s", client.username, incoming.Type)
@@ -165,6 +170,7 @@ func handleWebSocket(hub *Hub, w http.ResponseWriter, r *http.Request) {
 			Type: "system",
 			Text: client.username + " saiu do chat",
 		})
+		log.Printf("OutgoingMessage: " + client.username + " saiu do chat")
 	}
 }
 
@@ -177,7 +183,7 @@ func main() {
 
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("NovaChat WebSocket Server"))
+		_, _ = w.Write([]byte("TsgChat WebSocket Server"))
 	})
 
 	addr := ":8080"
