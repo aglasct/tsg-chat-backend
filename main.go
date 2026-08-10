@@ -1,9 +1,9 @@
 package main
 
 import (
-	//"encoding/json"
 	"log"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -186,12 +186,18 @@ func main() {
 		_, _ = w.Write([]byte("TsgChat WebSocket Server"))
 	})
 
-	addr := ":8080"
+	port := os.Getenv("PORT")
 
-	log.Printf("NovaChat server rodando em http://localhost%s", addr)
-	log.Printf("WebSocket disponível em ws://localhost%s/ws", addr)
+	if port == "" {
+		port = "8080"
+	}
+
+	addr := ":" + port
+
+	log.Printf("Servidor rodando na porta %s", port)
 
 	if err := http.ListenAndServe(addr, nil); err != nil {
 		log.Fatal(err)
 	}
+
 }
