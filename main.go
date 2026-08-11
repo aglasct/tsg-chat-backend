@@ -10,6 +10,8 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+var location *time.Location
+
 type Client struct {
 	connection *websocket.Conn
 	username   string
@@ -151,12 +153,12 @@ func handleWebSocket(hub *Hub, w http.ResponseWriter, r *http.Request) {
 				Type:   "message",
 				Author: client.username,
 				Text:   incoming.Text,
-				Time:   time.Now().Format("15:04"),
+				Time:   time.Now().In(location).Format("15:04"),
 			})
 			log.Printf("OutgoingMessage: Type: message" +
 				" | Author: " + client.username +
 				" | Text: " + incoming.Text +
-				" | Time: " + time.Now().Format("15:04"))
+				" | Time: " + time.Now().In(location).Format("15:04"))
 
 		default:
 			log.Printf("tipo desconhecido de %s: %s", client.username, incoming.Type)
@@ -175,6 +177,13 @@ func handleWebSocket(hub *Hub, w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	var err error
+
+	location, err = time.LoadLocation("America/Sao_Paulo")
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	hub := NewHub()
 
 	http.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
