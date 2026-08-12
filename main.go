@@ -7,28 +7,22 @@ import (
 	"sync"
 	"time"
 
+	"database/sql"
+	"tsg-chat-backend/database"
+	"tsg-chat-backend/handlers"
+	"tsg-chat-backend/models"
+
 	"github.com/gorilla/websocket"
 )
 
 var location *time.Location
 
+var db *sql.DB
+
 type Client struct {
 	connection *websocket.Conn
+	userID     int64
 	username   string
-}
-
-type IncomingMessage struct {
-	Type     string `json:"type"`
-	Username string `json:"username,omitempty"`
-	Text     string `json:"text,omitempty"`
-}
-
-type OutgoingMessage struct {
-	Type     string   `json:"type"`
-	Author   string   `json:"author,omitempty"`
-	Text     string   `json:"text,omitempty"`
-	Time     string   `json:"time,omitempty"`
-	Users    []string `json:"users,omitempty"`
 }
 
 type Hub struct {
@@ -62,7 +56,7 @@ func (h *Hub) remove(client *Client) {
 	delete(h.clients, client)
 }
 
-func (h *Hub) broadcast(message OutgoingMessage) {
+func (h *Hub) broadcast(message models.OutgoingMessage) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
@@ -88,7 +82,7 @@ func (h *Hub) users() []string {
 }
 
 func (h *Hub) sendUsers() {
-	h.broadcast(OutgoingMessage{
+	h.broadcast(models.OutgoingMessage{
 		Type:  "users",
 		Users: h.users(),
 	})
@@ -96,93 +90,77 @@ func (h *Hub) sendUsers() {
 
 func handleWebSocket(hub *Hub, w http.ResponseWriter, r *http.Request) {
 	conn, err := upgrader.Upgrade(w, r, nil)
+
 	if err != nil {
 		log.Printf("erro no upgrade: %v", err)
 		return
 	}
-	defer conn.Close()
 
-	client := &Client{connection: conn}
-	hub.add(client)
-	defer hub.remove(client)
+	client := &Client{
+		connection: conn,
+	}
+
+	defer func() {
+		hub.remove(client)
+		conn.Close()
+
+		if client.username != "" {
+			hub.sendUsers()
+
+			hub.broadcast(models.OutgoingMessage{
+				Type: "system",
+				Text: client.username + " saiu do chat",
+			})
+			log.Printf("OutgoingMessage: " + client.username + " saiu do chat")
+		}
+	}()
 
 	log.Printf("nova conexão: %s", r.RemoteAddr)
 
 	// A primeira mensagem esperada é o login
-	var login IncomingMessage
-	if err := conn.ReadJSON(&login); err != nil {
-		log.Printf("erro lendo login: %v", err)
+	user, ok := handlers.HandleLogin(db, conn)
+	if !ok {
 		return
 	}
 
-	if login.Type != "login" || login.Username == "" {
-		_ = conn.WriteJSON(OutgoingMessage{
-			Type: "error",
-			Text: "login inválido",
-		})
-		return
-	}
-
-	client.username = login.Username
+	client.userID = user.ID
+	client.username = user.Username
+	
+	hub.add(client)
 
 	log.Printf("usuário conectado: %s", client.username)
 
 	hub.sendUsers()
 
-	hub.broadcast(OutgoingMessage{
+	hub.broadcast(models.OutgoingMessage{
 		Type: "system",
 		Text: client.username + " entrou no chat",
 	})
 	log.Printf("OutgoingMessage: " + client.username + " entrou no chat")
 
-	for {
-		var incoming IncomingMessage
-
-		if err := conn.ReadJSON(&incoming); err != nil {
-			log.Printf("usuário desconectado: %s", client.username)
-			break
-		}
-
-		switch incoming.Type {
-		case "message":
-			if incoming.Text == "" {
-				continue
-			}
-
-			hub.broadcast(OutgoingMessage{
-				Type:   "message",
-				Author: client.username,
-				Text:   incoming.Text,
-				Time:   time.Now().In(location).Format("15:04"),
-			})
-			log.Printf("OutgoingMessage: Type: message" +
-				" | Author: " + client.username +
-				" | Text: " + incoming.Text +
-				" | Time: " + time.Now().In(location).Format("15:04"))
-
-		default:
-			log.Printf("tipo desconhecido de %s: %s", client.username, incoming.Type)
-		}
-	}
-
-	hub.sendUsers()
-
-	if client.username != "" {
-		hub.broadcast(OutgoingMessage{
-			Type: "system",
-			Text: client.username + " saiu do chat",
-		})
-		log.Printf("OutgoingMessage: " + client.username + " saiu do chat")
-	}
+	handlers.HandleMessages(
+		conn,
+		client.username,
+		location,
+		hub.broadcast,
+	)
 }
 
 func main() {
 	var err error
 
+	db, err = database.Connect()
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
 	location, err = time.LoadLocation("America/Sao_Paulo")
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	http.HandleFunc("/register", handlers.HandleRegister(db))
 
 	hub := NewHub()
 
