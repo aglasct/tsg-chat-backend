@@ -13,6 +13,7 @@ import (
 	"tsg-chat-backend/models"
 
 	"github.com/gorilla/websocket"
+	"github.com/joho/godotenv"
 )
 
 var location *time.Location
@@ -43,10 +44,20 @@ func NewHub() *Hub {
 	}
 }
 
-func (h *Hub) add(client *Client) {
+func (h *Hub) addIfUserOffline(client *Client, userID int64, username string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+
+	for connectedClient := range h.clients {
+		if connectedClient.userID == userID {
+			return false
+		}
+	}
+
+	client.userID = userID
+	client.username = username
 	h.clients[client] = true
+	return true
 }
 
 func (h *Hub) remove(client *Client) {
@@ -88,6 +99,7 @@ func (h *Hub) sendUsers() {
 }
 
 func handleWebSocket(hub *Hub, w http.ResponseWriter, r *http.Request) {
+
 	conn, err := upgrader.Upgrade(w, r, nil)
 
 	if err != nil {
@@ -122,10 +134,17 @@ func handleWebSocket(hub *Hub, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client.userID = user.ID
-	client.username = user.Username
+	if !hub.addIfUserOffline(client, user.ID, user.Username) {
+		_ = conn.WriteJSON(models.OutgoingMessage{
+			Type: "error",
+			Text: "este usuário já está logado",
+		})
+		return
+	}
 
-	hub.add(client)
+	_ = conn.WriteJSON(models.OutgoingMessage{
+		Type: "login_success",
+	})
 
 	log.Printf("usuário conectado: %s", client.username)
 
@@ -148,6 +167,11 @@ func handleWebSocket(hub *Hub, w http.ResponseWriter, r *http.Request) {
 func main() {
 	var err error
 
+	err = godotenv.Load()
+	if err != nil {
+		log.Fatal("erro carregando .env: %w", err)
+	}
+
 	db, err = database.Connect()
 	if err != nil {
 		log.Fatal(err)
@@ -160,6 +184,7 @@ func main() {
 	}
 
 	http.HandleFunc("/register", handlers.HandleRegister(db))
+	http.HandleFunc("/verify-email", handlers.HandleVerifyEmail(db))
 
 	hub := NewHub()
 

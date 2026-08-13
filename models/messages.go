@@ -10,6 +10,7 @@ type IncomingMessage struct {
 type OutgoingMessage struct {
 	Type   string   `json:"type"`
 	Author string   `json:"author,omitempty"`
+	Email  string   `json:"email,omitempty"`
 	Text   string   `json:"text,omitempty"`
 	Time   string   `json:"time,omitempty"`
 	Users  []string `json:"users,omitempty"`
