@@ -32,9 +32,8 @@ type Hub struct {
 
 var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool {
-		// Apenas para desenvolvimento.
-		// Em produção, valide o Origin explicitamente.
-		return true
+		origin := r.Header.Get("Origin")
+		return origin == "http://localhost:5173" || origin == "https://tsg-chat.com" || origin == "https://tsg-chat.pages.dev"
 	},
 }
 
@@ -125,7 +124,7 @@ func handleWebSocket(hub *Hub, w http.ResponseWriter, r *http.Request) {
 
 	client.userID = user.ID
 	client.username = user.Username
-	
+
 	hub.add(client)
 
 	log.Printf("usuário conectado: %s", client.username)
@@ -179,7 +178,7 @@ func main() {
 		port = "8080"
 	}
 
-	addr := ":" + port
+	addr := "127.0.0.1:" + port
 
 	log.Printf("Servidor rodando na porta %s", port)
 
