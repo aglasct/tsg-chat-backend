@@ -87,6 +87,17 @@ Entrada e saída:
 }
 ```
 
-## Observação
+### Compartilhamento de tela
 
-Este backend ainda não possui autenticação, banco de dados ou persistência. O nome do usuário é apenas associado à conexão WebSocket atual.
+O vídeo usa WebRTC ponto a ponto. O WebSocket apenas coordena a sessão e encaminha
+`webrtc_offer`, `webrtc_answer` e `ice_candidate` ao usuário indicado em `target`.
+
+Eventos de controle disponíveis: `stream_start`, `stream_watch`, `stream_stop` e
+`viewer_leave`. Apenas uma transmissão pode permanecer ativa por vez, e toda a
+sinalização é restrita ao transmissor e aos espectadores autenticados.
+
+## Produção
+
+O navegador exige HTTPS para captura de tela fora de `localhost`. Para conexões
+entre redes restritas, configure um servidor TURN no frontend por meio de
+`VITE_ICE_SERVERS`.

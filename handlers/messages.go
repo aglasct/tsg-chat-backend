@@ -14,6 +14,7 @@ func HandleMessages(
 	username string,
 	location *time.Location,
 	broadcast func(models.OutgoingMessage),
+	handleRealtime func(models.IncomingMessage) bool,
 ) {
 	for {
 		var incoming models.IncomingMessage
@@ -21,6 +22,10 @@ func HandleMessages(
 		if err := conn.ReadJSON(&incoming); err != nil {
 			log.Printf("usuário desconectado: %s", username)
 			break
+		}
+
+		if handleRealtime != nil && handleRealtime(incoming) {
+			continue
 		}
 
 		switch incoming.Type {
